@@ -1,0 +1,55 @@
+diff --git a/source/menu.c b/source/menu.c
+index 45b9fd4..0021485 100644
+--- a/source/menu.c
++++ b/source/menu.c
+@@ -5877,10 +5877,48 @@ int menu_run(void)
+ 	{
+ 		if (!introShown) {
+ 			introShown = 1;
+-			intro();
++            /* Per-game WUHB autoboot. */
++            int forwarder = 0;
++            FILE *config = fopen(
++                "fs:/vol/content/autoboot.conf", "r");
++
++            if (config) {
++                forwarder = 1;
++                char game[512] = {0};
++
++                int valid = fgets(
++                    game, sizeof(game), config) != NULL;
++
++                if (valid && !strchr(game, '\n')
++                    && !feof(config))
++                    valid = 0;
++
++                fclose(config);
++                game[strcspn(game, "\r\n")] = '\0';
++
++                struct stat gameStat;
++
++                if (valid && game[0] &&
++                    stat(game, &gameStat) == 0 &&
++                    S_ISREG(gameStat.st_mode)) {
++
++                    wlog("Forwarder: %s", game);
++
++                    autoResume = 1;
++                    int ok = start_game(game);
++                    autoResume = 0;
++
++                    if (ok) return 1;
++                } else {
++                    wlog("Forwarder: invalid game path");
++                    status("Autoboot game not found.");
++                }
++            } else {
++                intro();
++            }
+ 			/* "open the last game at start" (B during the opening skips it) */
+ 			struct stat st;
+-			if (cfg.autostart && !introCancel && !emu_game_loaded() && emu_recent_count() > 0 &&
++			if (!forwarder && cfg.autostart && !introCancel && !emu_game_loaded() && emu_recent_count() > 0 &&
+ 			    stat(emu_recent(0), &st) == 0) {
+ 				char last[512];
+ 				snprintf(last, sizeof(last), "%s", emu_recent(0));

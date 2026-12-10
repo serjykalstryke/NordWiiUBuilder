@@ -1,0 +1,17 @@
+
+*.bin
+*.bios
+*.chd
+*.cue
+*.exe
+*.img
+*.iso
+*.m3u
+*.pbp
+*.rpx
+*.wuhb
+.artwork-cache/
+.build-*/
+ArtworkPreview/
+Forwarders/
+wuhbtool.path
