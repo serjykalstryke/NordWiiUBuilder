@@ -47,3 +47,62 @@ Successfully tested on physical Wii U hardware running Aroma:
 When replacing an existing WUHB, the Wii U Menu may
 retain its previous icon. Renaming the WUHB resolves
 this issue.
+
+## Native PS1 installation - proof of concept
+
+Hardware validated on December 10, 2026 with Final Fantasy VII.
+
+The native packaging pipeline supports:
+
+- Independent Wii U application installation
+- USB-based game storage
+- Direct Wii U Menu launch
+- Embedded PlayStation disc images
+- Native RPX execution
+- Lightrec dynamic recompilation
+- Automatic game launching
+
+### Usage
+
+Drag a PlayStation game file or multi-disc directory onto
+Build-Native.cmd.
+
+Alternatively:
+
+    powershell.exe -ExecutionPolicy Bypass -File Build-Forwarder.ps1 -InputPath "GAME_PATH" -Native
+
+Installable packages are generated under the sibling
+NativeTitles directory.
+
+### Local dependencies
+
+- Compiled NordPSX Core in the sibling WiiUStation directory
+- Java
+- Tools/NUSPacker/NUSPacker.jar
+- Local NUSPacker key configuration
+- Tools/NativePSXTemplate-v1/title
+
+The reference template is preserved locally from the hardware-tested
+native installation experiments, using the NUSspli channel metadata
+and resources as a temporary development baseline.
+
+Reference: https://github.com/V10lator/NUSspli
+
+### Validated launch configuration
+
+    title_id:     0005000015B8B900
+    argstr:       NUSspli.rpx
+    codegen_size: 02000000
+    codegen_core: 80000001
+
+This checkpoint deliberately preserves the tested configuration.
+All native POC packages share one diagnostic title ID.
+Remove the previous POC title before installing another.
+
+Independent title IDs, native artwork, branding and reproducible
+template initialization are future improvements.
+
+No game images, BIOS images, tickets, encryption keys,
+compiled binaries or generated installation packages are committed.
+
+The existing WUHB packaging workflow remains available.

@@ -15,3 +15,17 @@
 ArtworkPreview/
 Forwarders/
 wuhbtool.path
+
+# Native Wii U packaging
+*.app
+*.h3
+*.tik
+*.tmd
+*.cert
+*.jar
+*.log
+encryptKeyWith
+NativeTitles/
+NativeTitleBuilds/
+NativePSXTemplate*/
+Tools/

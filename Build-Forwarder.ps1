@@ -1,10 +1,21 @@
-param([Parameter(Mandatory=$true)][string]$InputPath)
+param(
+    [Parameter(Mandatory=$true)][string]$InputPath,
+    [switch]$Native
+)
 
 $ErrorActionPreference = 'Stop'
 
 $Repo = Join-Path $PSScriptRoot '..\WiiUStation'
 $OutputRoot = Join-Path $PSScriptRoot '..\Forwarders'
-$Tool = (Get-Content "$PSScriptRoot\wuhbtool.path" -Raw).Trim()
+
+if ($Native) {
+    $OutputRoot = Join-Path $PSScriptRoot '..\NativeTitles'
+}
+$Tool = $null
+
+if (!$Native) {
+    $Tool = (Get-Content "$PSScriptRoot\wuhbtool.path" -Raw).Trim()
+}
 $RPX = Join-Path $Repo 'WiiUStation.rpx'
 
 $Supported = @('.iso','.bin','.cue','.chd','.pbp','.img')
@@ -87,7 +98,7 @@ try {
         throw "Compiled WiiUStation RPX not found."
     }
 
-    if (!(Test-Path -LiteralPath $Tool)) {
+    if (!$Native -and !(Test-Path -LiteralPath $Tool)) {
         throw "wuhbtool not found."
     }
 
@@ -282,7 +293,11 @@ try {
     Copy-Item -LiteralPath (Join-Path $Repo 'content') `
         -Destination $ContentStage -Recurse
 
-    $BootPath = "fs:/vol/external01/Games/PS1/$Slug/$LaunchFile"
+    if ($Native) {
+        $BootPath = "fs:/vol/content/game/$LaunchFile"
+    } else {
+        $BootPath = "fs:/vol/external01/Games/PS1/$Slug/$LaunchFile"
+    }
 
     if ($UTF8.GetByteCount($BootPath) -gt 510) {
         throw "Game path exceeds autoboot buffer size."
@@ -327,7 +342,19 @@ try {
         Write-Warning "Continuing with default WiiUStation artwork."
     }
 
-    $WUHB = Join-Path $AppDest "$Slug.wuhb"
+    if ($Native) {
+        & "$PSScriptRoot\Build-NativePackage.ps1" `
+            -RPX $RPX `
+            -GameDirectory $GameDest `
+            -EmulatorContent $ContentStage `
+            -Stage $Stage `
+            -Slug $Slug
+
+        Remove-Item (Join-Path $Stage "Games") -Recurse -Force
+        Remove-Item (Join-Path $Stage "wiiu") -Recurse -Force
+    }
+    else {
+        $WUHB = Join-Path $AppDest "$Slug.wuhb"
 
     $LongName = $Title.Substring(0,[Math]::Min(63,$Title.Length))
     $ShortName = $Title.Substring(0,[Math]::Min(31,$Title.Length))
@@ -345,6 +372,8 @@ try {
 
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $WUHB)) {
         throw "WUHB packaging failed."
+    }
+
     }
 
     Move-Item -LiteralPath $Stage -Destination $Output
