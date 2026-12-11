@@ -5,20 +5,23 @@ $Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('NordPS1-' + [guid]::NewGuid().
 $Builder = Join-Path $Sandbox 'NativeTitleBuilder'
 $Entry = Join-Path $Builder 'Build-Forwarder.ps1'
 $OldPath = $env:Path
-$Answers = New-Object 'System.Collections.Generic.Queue[string]'
-$NetworkLookups = 0
+$Fixture = [pscustomobject]@{
+    Answers = New-Object 'System.Collections.Generic.Queue[string]'
+    NetworkLookups = 0
+    Java = Join-Path $Sandbox 'bin\java.exe'
+}
 
 function Assert-True($Condition, $Message) {
     if (!$Condition) { throw $Message }
 }
 
 function Read-Host($Prompt) {
-    if (!$script:Answers.Count) { throw "Unexpected interactive prompt: $Prompt" }
-    return $script:Answers.Dequeue()
+    if (!$Fixture.Answers.Count) { throw "Unexpected interactive prompt: $Prompt" }
+    return $Fixture.Answers.Dequeue()
 }
 function Invoke-Item($LiteralPath) {}
 function Invoke-RestMethod {
-    $script:NetworkLookups++
+    $Fixture.NetworkLookups++
     throw 'Fixture is offline.'
 }
 
@@ -38,7 +41,7 @@ function Write-Png($Path, [Drawing.Color]$Color) {
 function Start-Process {
     param($FilePath, $ArgumentList, $WorkingDirectory, $RedirectStandardOutput,
         $RedirectStandardError, [switch]$NoNewWindow, [switch]$Wait, [switch]$PassThru)
-    if ($FilePath -ne "$script:Sandbox\bin\java.exe" -or
+    if ($FilePath -ne $Fixture.Java -or
         $ArgumentList -notmatch '-in "([^"]+)" -out "([^"]+)"$') {
         throw 'Unexpected packer invocation.'
     }
@@ -111,7 +114,7 @@ try {
         Write-Png "$Second\$Name" ([Drawing.Color]::Blue)
     }
 
-    $Answers.Enqueue('')
+    $Fixture.Answers.Enqueue('')
     & $Entry -InputPath $First -Native
     $Known = Get-Content -LiteralPath "$Sandbox\NativeTitles\FinalFantasyVII\title-identity.json" -Raw | ConvertFrom-Json
     foreach ($Name in $PngNames) { [IO.File]::Delete("$First\$Name") }
@@ -155,11 +158,11 @@ try {
     Assert-True (!(Test-Path -LiteralPath "$Sandbox\NativeCollections\Retry")) 'A partial collection was published.'
     Assert-True (@(Get-ChildItem "$Sandbox\NativeCollections" -Filter '.build-*' -Force).Count -eq 0) 'Staging leaked after failure.'
     [IO.File]::WriteAllText("$Retry\AB\disc.chd", 'different game')
-    $Answers.Enqueue('C')
+    $Fixture.Answers.Enqueue('C')
     & $Entry -InputPath $Retry -Native
     $Retried = @(Get-ChildItem -LiteralPath "$Sandbox\NativeCollections\Retry\install" -Directory)
     Assert-True ($Retried.Count -eq 2 -and @($Retried | Where-Object Name -like '*_AB').Count -eq 2) 'Same-slug games did not survive retry.'
-    Assert-True ($Answers.Count -eq 0 -and $NetworkLookups -eq 0) 'Unexpected UI or network behavior.'
+    Assert-True ($Fixture.Answers.Count -eq 0 -and $Fixture.NetworkLookups -eq 0) 'Unexpected UI or network behavior.'
     Write-Host 'PASS: single title, batch artwork and identities, multi-disc launch, duplicate rejection, and retry.'
 }
 finally {
