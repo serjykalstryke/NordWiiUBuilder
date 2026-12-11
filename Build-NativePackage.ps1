@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory=$true)][string]$EmulatorContent,
     [Parameter(Mandatory=$true)][string]$Stage,
     [Parameter(Mandatory=$true)][string]$Slug,
-    [Parameter(Mandatory=$true)][string]$GameTitle
+    [Parameter(Mandatory=$true)][string]$GameTitle,
+    [Parameter(Mandatory=$true)][string]$Icon,
+    [Parameter(Mandatory=$true)][string]$TV,
+    [Parameter(Mandatory=$true)][string]$DRC
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,6 +47,16 @@ try {
         -Directory $NativeStage `
         -TitleID $Identity.title_id `
         -GameTitle $GameTitle
+
+    Write-Host "===== Native Wii U artwork ====="
+
+    . "$PSScriptRoot\NativeArtwork.ps1"
+
+    Set-NativeArtwork `
+        -MetaDirectory "$NativeStage\meta" `
+        -Icon $Icon `
+        -TV $TV `
+        -DRC $DRC
 
     Copy-Item $RPX "$NativeStage\code\NUSspli.rpx" -Force
 
