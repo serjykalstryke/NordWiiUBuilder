@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory=$true)][string]$GameDirectory,
     [Parameter(Mandatory=$true)][string]$EmulatorContent,
     [Parameter(Mandatory=$true)][string]$Stage,
-    [Parameter(Mandatory=$true)][string]$Slug
+    [Parameter(Mandatory=$true)][string]$Slug,
+    [Parameter(Mandatory=$true)][string]$GameTitle
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,11 +27,23 @@ if (!(Test-Path "$Packer\encryptKeyWith")) {
     throw "Local NUSPacker key configuration missing."
 }
 
-Write-Warning "Native POC uses the fixed diagnostic title ID."
-Write-Warning "Only one native POC title can be installed at a time."
+. "$PSScriptRoot\NativeTitleIdentity.ps1"
+
+$Identity = Get-NativeTitleIdentity `
+    -GameDirectory $GameDirectory `
+    -GameTitle $GameTitle `
+    -Registry "$Dev\Tools\NativePSXIdentities"
+
+Write-Host "Game: $GameTitle"
+Write-Host "Title ID: $($Identity.title_id)"
 
 try {
     Copy-Item $Template $NativeStage -Recurse
+
+    Set-NativeTitleMetadata `
+        -Directory $NativeStage `
+        -TitleID $Identity.title_id `
+        -GameTitle $GameTitle
 
     Copy-Item $RPX "$NativeStage\code\NUSspli.rpx" -Force
 
@@ -112,13 +125,27 @@ try {
         $TmdBytes,396,8
     ).Replace("-","")
 
-    if ($TitleID -ne "0005000015B8B900") {
+    if ($TitleID -ne $Identity.title_id) {
         throw "Unexpected native title ID: $TitleID"
     }
 
     Remove-Item $Logs -Recurse -Force
 
+    $TicketBytes = [IO.File]::ReadAllBytes("$Output\title.tik")
+
+    $TicketID = [BitConverter]::ToString(
+        $TicketBytes,476,8
+    ).Replace("-","")
+
+    if ($TicketID -ne $Identity.title_id) {
+        throw "Ticket title ID mismatch."
+    }
+
+    $Identity | ConvertTo-Json |
+        Set-Content (Join-Path $Stage "title-identity.json") -Encoding UTF8
+
     Write-Host "Native packaging: PASS"
+    Write-Host "Verified title ID: $TitleID"
 }
 finally {
     if (Test-Path $NativeStage) {

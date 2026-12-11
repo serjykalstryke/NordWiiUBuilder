@@ -348,7 +348,7 @@ try {
             -GameDirectory $GameDest `
             -EmulatorContent $ContentStage `
             -Stage $Stage `
-            -Slug $Slug
+            -Slug $Slug -GameTitle $Title
 
         Remove-Item (Join-Path $Stage "Games") -Recurse -Force
         Remove-Item (Join-Path $Stage "wiiu") -Recurse -Force
