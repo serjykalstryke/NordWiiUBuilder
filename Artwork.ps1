@@ -74,11 +74,18 @@ function Get-ArtworkIndex {
             throw "No artwork entries returned."
         }
 
-        [IO.File]::WriteAllLines(
-            $Index,
-            $Entries,
-            [Text.Encoding]::UTF8
-        )
+        $TempIndex = Join-Path $script:ArtworkCache ([guid]::NewGuid().ToString('N') + '.tmp')
+        try {
+            [IO.File]::WriteAllLines($TempIndex, $Entries, [Text.Encoding]::UTF8)
+            if ([IO.File]::Exists($Index)) {
+                [IO.File]::Replace($TempIndex, $Index, [System.Management.Automation.Language.NullString]::Value)
+            } else {
+                [IO.File]::Move($TempIndex, $Index)
+            }
+        }
+        finally {
+            [IO.File]::Delete($TempIndex)
+        }
 
         return $Entries
     }
@@ -125,7 +132,7 @@ function Get-CachedArtwork {
 
     $URL = "https://raw.githubusercontent.com/$script:ArtworkRepo/master/$Encoded"
 
-    $TempFile = "$Destination.download"
+    $TempFile = Join-Path $script:ArtworkCache ([guid]::NewGuid().ToString('N') + '.download')
 
     try {
         Invoke-WebRequest `

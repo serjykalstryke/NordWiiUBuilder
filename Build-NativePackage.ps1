@@ -112,13 +112,21 @@ try {
 
     Write-Host "Packaging native Wii U title..."
 
-    $Process = Start-Process `
-        -FilePath $JavaPath `
-        -ArgumentList $Arguments `
-        -WorkingDirectory $Packer `
-        -RedirectStandardOutput "$Logs\stdout.log" `
-        -RedirectStandardError "$Logs\stderr.log" `
-        -NoNewWindow -Wait -PassThru
+    # NUSPacker creates and removes a fixed tmp folder in its working directory.
+    $Lock = [IO.File]::Open((Join-Path $Packer 'nord-packer.lock'),
+        [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $Process = Start-Process `
+            -FilePath $JavaPath `
+            -ArgumentList $Arguments `
+            -WorkingDirectory $Packer `
+            -RedirectStandardOutput "$Logs\stdout.log" `
+            -RedirectStandardError "$Logs\stderr.log" `
+            -NoNewWindow -Wait -PassThru
+    }
+    finally {
+        $Lock.Dispose()
+    }
 
     if ($Process.ExitCode -ne 0) {
         throw "Packaging failed. Private diagnostic logs: $Logs"

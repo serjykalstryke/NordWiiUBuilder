@@ -8,7 +8,9 @@ $OldPath = $env:Path
 $Fixture = [pscustomobject]@{
     Answers = New-Object 'System.Collections.Generic.Queue[string]'
     NetworkLookups = 0
+    Downloads = 0
     Java = Join-Path $Sandbox 'bin\java.exe'
+    BoxArt = Join-Path $Sandbox 'box.png'
 }
 
 function Assert-True($Condition, $Message) {
@@ -21,19 +23,27 @@ function Read-Host($Prompt) {
 }
 function Invoke-Item($LiteralPath) {}
 function Invoke-RestMethod {
+    param($Uri, $UserAgent, $TimeoutSec)
     $Fixture.NetworkLookups++
-    throw 'Fixture is offline.'
+    return @{truncated=$false; tree=@(@{type='blob'; path='Named_Boxarts/Metal Gear Solid (USA).png'})}
+}
+function Invoke-WebRequest {
+    param($Uri, [switch]$UseBasicParsing, $TimeoutSec, $OutFile)
+    if (![Uri]::UnescapeDataString($Uri).EndsWith('/Named_Boxarts/Metal Gear Solid (USA).png')) {
+        throw "Unexpected artwork request: $Uri"
+    }
+    $Fixture.Downloads++
+    [IO.File]::Copy($Fixture.BoxArt, $OutFile)
 }
 
 function Write-Png($Path, [Drawing.Color]$Color) {
-    $Bitmap = [Drawing.Bitmap]::new(2, 2)
+    $Bitmap = [Drawing.Bitmap]::new(32, 32)
+    $Graphics = [Drawing.Graphics]::FromImage($Bitmap)
     try {
-        for ($Y = 0; $Y -lt 2; $Y++) {
-            for ($X = 0; $X -lt 2; $X++) { $Bitmap.SetPixel($X, $Y, $Color) }
-        }
+        $Graphics.Clear($Color)
         $Bitmap.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
     }
-    finally { $Bitmap.Dispose() }
+    finally { $Graphics.Dispose(); $Bitmap.Dispose() }
 }
 
 # Inspect the real staging tree at the Java boundary. The inert output supplies
@@ -66,7 +76,7 @@ function Start-Process {
             $_.FullName.Substring($Game.Length + 1).Replace('\','/')
         })
         playlist = @(Get-ChildItem -LiteralPath $Game -Filter '*.m3u' | ForEach-Object {
-            Get-Content -LiteralPath $_.FullName
+            [IO.File]::ReadAllLines($_.FullName)
         })
         colors = $Colors
     }
@@ -117,8 +127,14 @@ try {
     $Fixture.Answers.Enqueue('')
     & $Entry -InputPath $First -Native
     $Known = Get-Content -LiteralPath "$Sandbox\NativeTitles\FinalFantasyVII\title-identity.json" -Raw | ConvertFrom-Json
+    Assert-True ($Fixture.NetworkLookups -eq 0) 'Local artwork triggered a remote lookup.'
     foreach ($Name in $PngNames) { [IO.File]::Delete("$First\$Name") }
     Write-Png "$First\icon.png" ([Drawing.Color]::Lime)
+    [IO.File]::Move("$Second\icon.png", $Fixture.BoxArt)
+    $Cache = "$Builder\.artwork-cache"
+    [IO.Directory]::CreateDirectory($Cache) | Out-Null
+    [IO.File]::WriteAllText("$Cache\index.txt", 'Named_Boxarts/Old.png')
+    [IO.File]::SetLastWriteTimeUtc("$Cache\index.txt", [DateTime]::UtcNow.AddDays(-10))
     & $Entry -InputPath $CollectionRoot -Collection
 
     $Packages = @(Get-ChildItem -LiteralPath "$Output\install" -Directory)
@@ -131,7 +147,8 @@ try {
         if ($Data.id -eq $Known.title_id) {
             Assert-True ($Data.title -eq 'Final Fantasy VII') 'Single and batch identities differ.'
             Assert-True ($Data.boot -eq 'fs:/vol/content/game/FinalFantasyVII.m3u') 'Incorrect multi-disc launch target.'
-            Assert-True (($Data.playlist -join '|') -eq 'Disc 2/game.chd|Disc 1/game.cue') 'Lost playlist order.'
+            $DiscOrder = $Data.playlist -join '|'
+            Assert-True ($DiscOrder -eq 'Disc 2/game.chd|Disc 1/game.cue') "Unexpected staged playlist '$DiscOrder'."
             Assert-True ($Data.files.Count -eq 4 -and 'Disc 1/track.bin' -in $Data.files) 'Lost CUE track or mixed in another game.'
             Assert-True ($Data.colors.'iconTex.tga' -eq '00-FF-00') 'Game-folder icon did not override stored artwork.'
             Assert-True ($Data.colors.'bootTvTex.tga' -eq '00-00-FF' -and $Data.colors.'bootDrcTex.tga' -eq '00-00-FF') 'Lost the stored launch artwork.'
@@ -147,6 +164,7 @@ try {
 
     $Retry = "$Sandbox\Games\Retry"
     [IO.Directory]::CreateDirectory($Retry) | Out-Null
+    [IO.File]::Copy($Fixture.BoxArt, "$Second\icon.png")
     Copy-Item -LiteralPath $Second -Destination "$Retry\A B" -Recurse
     Copy-Item -LiteralPath $Second -Destination "$Retry\AB" -Recurse
     $Failure = ''
@@ -162,7 +180,8 @@ try {
     & $Entry -InputPath $Retry -Native
     $Retried = @(Get-ChildItem -LiteralPath "$Sandbox\NativeCollections\Retry\install" -Directory)
     Assert-True ($Retried.Count -eq 2 -and @($Retried | Where-Object Name -like '*_AB').Count -eq 2) 'Same-slug games did not survive retry.'
-    Assert-True ($Fixture.Answers.Count -eq 0 -and $Fixture.NetworkLookups -eq 0) 'Unexpected UI or network behavior.'
+    Assert-True ($Fixture.Answers.Count -eq 0) 'The launch mode prompt was skipped.'
+    Assert-True ($Fixture.NetworkLookups -eq 1 -and $Fixture.Downloads -eq 1) 'Unexpected number of artwork lookups or downloads.'
     Write-Host 'PASS: single title, batch artwork and identities, multi-disc launch, duplicate rejection, and retry.'
 }
 finally {
