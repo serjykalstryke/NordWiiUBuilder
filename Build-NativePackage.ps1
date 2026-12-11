@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory=$true)][string]$GameTitle,
     [Parameter(Mandatory=$true)][string]$Icon,
     [Parameter(Mandatory=$true)][string]$TV,
-    [Parameter(Mandatory=$true)][string]$DRC
+    [Parameter(Mandatory=$true)][string]$DRC,
+    [psobject]$Identity
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,10 +33,12 @@ if (!(Test-Path "$Packer\encryptKeyWith")) {
 
 . "$PSScriptRoot\NativeTitleIdentity.ps1"
 
-$Identity = Get-NativeTitleIdentity `
-    -GameDirectory $GameDirectory `
-    -GameTitle $GameTitle `
-    -Registry "$Dev\Tools\NativePSXIdentities"
+if (!$Identity) {
+    $Identity = Get-NativeTitleIdentity `
+        -GameDirectory $GameDirectory `
+        -GameTitle $GameTitle `
+        -Registry "$Dev\Tools\NativePSXIdentities"
+}
 
 Write-Host "Game: $GameTitle"
 Write-Host "Title ID: $($Identity.title_id)"

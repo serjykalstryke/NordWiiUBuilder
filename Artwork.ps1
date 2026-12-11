@@ -462,12 +462,36 @@ function New-GameArtworkImage {
     }
 }
 
+function Save-TitleArtwork {
+    param([hashtable]$Images, [string]$Directory)
+
+    [IO.Directory]::CreateDirectory($Directory) | Out-Null
+    foreach ($Name in $Images.Keys) {
+        $Target = Join-Path $Directory $Name
+        if ([IO.File]::Exists($Target)) { continue }
+
+        $Temp = Join-Path $Directory ([guid]::NewGuid().ToString('N') + '.tmp')
+        try {
+            [IO.File]::Copy($Images[$Name], $Temp)
+            [IO.File]::Move($Temp, $Target)
+        }
+        catch [IO.IOException] {
+            # Another builder may have filled the same missing asset.
+            if (![IO.File]::Exists($Target)) { throw }
+        }
+        finally {
+            [IO.File]::Delete($Temp)
+        }
+    }
+}
+
 function Get-GameArtwork {
     param(
         [string]$Title,
         [string[]]$DiscFiles,
         [string]$GameRoot,
-        [string]$Destination
+        [string]$Destination,
+        [string]$TitleArtworkDirectory
     )
 
     New-Item -ItemType Directory `
@@ -480,33 +504,30 @@ function Get-GameArtwork {
         Title = $null
     }
 
-    $Overrides = @(
-        'icon.png',
-        'splash_tv.png',
-        'splash_drc.png'
-    )
-
-    $Missing = @(
-        $Overrides | Where-Object {
-            !(Test-Path -LiteralPath (Join-Path $GameRoot $_))
-        }
-    )
-
-    if ($Missing.Count -gt 0) {
-        $Art = Find-GameArtwork $Title $DiscFiles
-    }
-
-    $Result = @{}
-
     $Assets = @(
         @{Name='icon.png'; Width=128; Height=128},
         @{Name='splash_tv.png'; Width=1280; Height=720},
         @{Name='splash_drc.png'; Width=854; Height=480}
     )
 
+    $Overrides = @{}
+    foreach ($Asset in $Assets) {
+        foreach ($Directory in @($GameRoot, $TitleArtworkDirectory)) {
+            if (!$Directory) { continue }
+            $Candidate = Join-Path $Directory $Asset.Name
+            if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+                $Overrides[$Asset.Name] = $Candidate
+                break
+            }
+        }
+    }
+    if ($Overrides.Count -lt $Assets.Count) {
+        $Art = Find-GameArtwork $Title $DiscFiles
+    }
+
+    $Result = @{}
     foreach ($Asset in $Assets) {
         $File = Join-Path $Destination $Asset.Name
-        $Override = Join-Path $GameRoot $Asset.Name
 
         try {
             $Created = New-GameArtworkImage `
@@ -515,7 +536,7 @@ function Get-GameArtwork {
                 -Height $Asset.Height `
                 -Title $Title `
                 -Art $Art `
-                -Override $Override `
+                -Override $Overrides[$Asset.Name] `
                 -Icon:($Asset.Name -eq 'icon.png')
 
             if ($Created) {
@@ -528,5 +549,13 @@ function Get-GameArtwork {
         }
     }
 
+    if ($TitleArtworkDirectory -and $Result.Count) {
+        try {
+            Save-TitleArtwork -Images $Result -Directory $TitleArtworkDirectory
+        }
+        catch {
+            Write-Warning "Could not store reusable artwork in ${TitleArtworkDirectory}: $_"
+        }
+    }
     return $Result
 }

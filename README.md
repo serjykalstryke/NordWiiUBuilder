@@ -74,6 +74,37 @@ Alternatively:
 Installable packages are generated under the sibling
 NativeTitles directory.
 
+### Build a collection
+
+Drop one collection folder onto `Build-Collection.cmd`. Put each game in its
+own immediate subfolder. The subfolder name becomes the Wii U Menu title.
+Keep all discs, CUE tracks and any M3U playlist for that game together.
+For example, a `PS1 Favorites` folder can contain both `Final Fantasy VII`
+and `Metal Gear Solid`. An M3U preserves its disc order.
+
+The same command works from Windows PowerShell.
+
+    .\Build-Forwarder.ps1 -InputPath 'D:\Games\PS1 Favorites' -Collection
+
+`Build-Native.cmd` also offers collection mode when a folder has subfolders
+and no disc files or playlist at its root. Choose **C** for a collection or
+press **Enter** to treat the nested discs as one game.
+
+After the whole collection succeeds, copy the `install` folder from
+`..\NativeCollections\PS1 Favorites\` to the root of the SD card. WUP
+Installer GX2 can select the games together. Each package has its own
+`install\<TitleID>_<PackageName>\` folder. The sibling `Titles\<TitleID>\`
+folders hold artwork previews and the title identity for reference on the PC.
+Move a previous completed collection before rebuilding with the same name.
+
+Native builds reuse the game's registered title ID from
+`..\Tools\NativePSXIdentities\`. For each image, the builder first checks
+the game folder, then `..\Tools\NativePSXArtwork\<TitleID>\`, then the
+automatic artwork service. The three PNG names are `icon.png`, `splash_tv.png`
+and `splash_drc.png`. The builder saves missing PNGs in the title's artwork
+folder for future builds. You can edit those copies. When no game artwork is
+available, the core supplies its default image.
+
 ### Local dependencies
 
 - Compiled NordPSX Core in the sibling WiiUStation directory
@@ -90,17 +121,12 @@ Reference: https://github.com/V10lator/NUSspli
 
 ### Validated launch configuration
 
-    title_id:     0005000015B8B900
     argstr:       NUSspli.rpx
     codegen_size: 02000000
     codegen_core: 80000001
 
-This checkpoint deliberately preserves the tested configuration.
-All native POC packages share one diagnostic title ID.
-Remove the previous POC title before installing another.
-
-Independent title IDs, native artwork, branding and reproducible
-template initialization are future improvements.
+The original proof of concept used diagnostic title ID `0005000015B8B900`.
+The registry reserves that ID and assigns a persistent ID to each game.
 
 No game images, BIOS images, tickets, encryption keys,
 compiled binaries or generated installation packages are committed.
