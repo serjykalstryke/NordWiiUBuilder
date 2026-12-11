@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$InputPath,
-    [switch]$Native
+    [switch]$Native,
+    [switch]$Collection,
+    [string]$CollectionStage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -8,8 +10,14 @@ $ErrorActionPreference = 'Stop'
 $Repo = Join-Path $PSScriptRoot '..\WiiUStation'
 $OutputRoot = Join-Path $PSScriptRoot '..\Forwarders'
 
+if ($Collection -or $CollectionStage) {
+    $Native = $true
+}
 if ($Native) {
     $OutputRoot = Join-Path $PSScriptRoot '..\NativeTitles'
+}
+if ($CollectionStage) {
+    $OutputRoot = $CollectionStage
 }
 $Tool = $null
 
@@ -94,6 +102,33 @@ $Stage = $null
 $ContentStage = $null
 
 try {
+    $InputItem = Get-Item -LiteralPath $InputPath
+    if ($Collection -and !$InputItem.PSIsContainer) {
+        throw "Choose a collection folder with one subfolder per game."
+    }
+
+    if ($Native -and !$CollectionStage -and $InputItem.PSIsContainer) {
+        $Children = @(Get-ChildItem -LiteralPath $InputItem.FullName)
+        $Games = @($Children | Where-Object { $_.PSIsContainer } | Sort-Object Name)
+        $LooseMedia = @($Children | Where-Object {
+            !$_.PSIsContainer -and ($_.Extension -in $Supported -or $_.Extension -eq '.m3u')
+        })
+        if (!$Collection -and $Games.Count -and !$LooseMedia.Count) {
+            $Choice = Read-Host "Type C if each subfolder is a separate game, or press Enter for one multi-disc game"
+            if ($Choice.Trim() -notin @('', 'C')) {
+                throw "Enter C for a collection or press Enter for a single game."
+            }
+            $Collection = $Choice.Trim() -ieq 'C'
+        }
+        if ($Collection) {
+            if (!$Games.Count -or $LooseMedia.Count -or !$InputItem.Parent) {
+                throw "Choose a named collection folder with all game media inside individual game subfolders."
+            }
+            & "$PSScriptRoot\Build-NativeCollection.ps1" -Folder $InputItem -Games $Games
+            return
+        }
+    }
+
     if (!(Test-Path -LiteralPath $RPX)) {
         throw "Compiled WiiUStation RPX not found."
     }
@@ -101,8 +136,6 @@ try {
     if (!$Native -and !(Test-Path -LiteralPath $Tool)) {
         throw "wuhbtool not found."
     }
-
-    $InputItem = Get-Item -LiteralPath $InputPath
 
     Write-Host "`n===== Detecting game =====" -ForegroundColor Cyan
 
@@ -207,16 +240,18 @@ try {
         }
     }
 
-    if ($Discs.Count -gt 1 -and !$Playlist) {
+    if (!$CollectionStage -and $Discs.Count -gt 1 -and !$Playlist) {
         $Confirm = Read-Host "Package these discs as one game? (Y/N)"
         if ($Confirm -notmatch '^(y|yes)$') {
             throw "Cancelled."
         }
     }
 
-    $NewTitle = Read-Host "Game title (Enter to keep '$Title')"
-    if ($NewTitle.Trim()) {
-        $Title = $NewTitle.Trim()
+    if (!$CollectionStage) {
+        $NewTitle = Read-Host "Game title (Enter to keep '$Title')"
+        if ($NewTitle.Trim()) {
+            $Title = $NewTitle.Trim()
+        }
     }
 
     $Slug = ($Title -replace '[^a-zA-Z0-9_-]','')
@@ -227,10 +262,11 @@ try {
     New-Item -ItemType Directory `
         -Path $OutputRoot -Force | Out-Null
 
-    $Output = Join-Path $OutputRoot $Slug
-
-    if (Test-Path -LiteralPath $Output) {
-        throw "Output already exists: $Output"
+    if (!$CollectionStage) {
+        $Output = Join-Path $OutputRoot $Slug
+        if (Test-Path -LiteralPath $Output) {
+            throw "Output already exists: $Output"
+        }
     }
 
     $Stage = Join-Path $OutputRoot `
@@ -313,6 +349,22 @@ try {
     $TV = Join-Path $Repo 'meta\splash_tv.png'
     $DRC = Join-Path $Repo 'meta\splash_drc.png'
 
+    $TitleArtworkDirectory = $null
+    if ($Native) {
+        . "$PSScriptRoot\NativeTitleIdentity.ps1"
+        $Tools = Join-Path (Split-Path $PSScriptRoot -Parent) 'Tools'
+        $Identity = Get-NativeTitleIdentity -GameDirectory $GameDest -GameTitle $Title `
+            -Registry (Join-Path $Tools 'NativePSXIdentities')
+        $TitleID = $Identity.title_id
+        $TitleArtworkDirectory = Join-Path $Tools "NativePSXArtwork\$TitleID"
+        if ($CollectionStage) {
+            $Details = Join-Path $CollectionStage "Titles\$TitleID"
+            if (Test-Path -LiteralPath $Details) {
+                throw "Two game folders resolve to the same title ID ($TitleID)."
+            }
+        }
+    }
+
     # AUTOMATIC ARTWORK
     Write-Host "`n===== Game artwork =====" -ForegroundColor Cyan
 
@@ -322,7 +374,7 @@ try {
         $GeneratedArt = Get-GameArtwork `
             -Title $Title `
             -DiscFiles $Discs `
-            -GameRoot $Root `
+            -GameRoot $Root -TitleArtworkDirectory $TitleArtworkDirectory `
             -Destination (Join-Path $Stage 'Artwork')
 
         if ($GeneratedArt['icon.png']) {
@@ -348,7 +400,7 @@ try {
             -GameDirectory $GameDest `
             -EmulatorContent $ContentStage `
             -Stage $Stage `
-            -Slug $Slug -GameTitle $Title `
+            -Slug $Slug -GameTitle $Title -Identity $Identity `
             -Icon $Icon -TV $TV -DRC $DRC
 
         Remove-Item (Join-Path $Stage "Games") -Recurse -Force
@@ -377,7 +429,17 @@ try {
 
     }
 
-    Move-Item -LiteralPath $Stage -Destination $Output
+    if ($CollectionStage) {
+        $Package = Join-Path $CollectionStage "install\${TitleID}_$Slug"
+        [IO.Directory]::Move((Join-Path $Stage "install\$Slug"), $Package)
+        [IO.Directory]::Delete((Join-Path $Stage 'install'))
+        [IO.Directory]::Move($Stage, $Details)
+        $Stage = $null
+        Write-Host "Built $Title ($TitleID)"
+        return
+    }
+
+    [IO.Directory]::Move($Stage, $Output)
     $Stage = $null
 
     Write-Host "`n===== BUILD SUCCESSFUL =====" -ForegroundColor Green
@@ -388,6 +450,7 @@ try {
     Invoke-Item -LiteralPath $Output
 }
 catch {
+    if ($CollectionStage) { throw }
     Write-Host "`nBUILD FAILED: $($_.Exception.Message)" `
         -ForegroundColor Red
     exit 1

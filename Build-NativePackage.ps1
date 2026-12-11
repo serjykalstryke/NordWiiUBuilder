@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory=$true)][string]$GameTitle,
     [Parameter(Mandatory=$true)][string]$Icon,
     [Parameter(Mandatory=$true)][string]$TV,
-    [Parameter(Mandatory=$true)][string]$DRC
+    [Parameter(Mandatory=$true)][string]$DRC,
+    [psobject]$Identity
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,10 +33,12 @@ if (!(Test-Path "$Packer\encryptKeyWith")) {
 
 . "$PSScriptRoot\NativeTitleIdentity.ps1"
 
-$Identity = Get-NativeTitleIdentity `
-    -GameDirectory $GameDirectory `
-    -GameTitle $GameTitle `
-    -Registry "$Dev\Tools\NativePSXIdentities"
+if (!$Identity) {
+    $Identity = Get-NativeTitleIdentity `
+        -GameDirectory $GameDirectory `
+        -GameTitle $GameTitle `
+        -Registry "$Dev\Tools\NativePSXIdentities"
+}
 
 Write-Host "Game: $GameTitle"
 Write-Host "Title ID: $($Identity.title_id)"
@@ -109,13 +112,21 @@ try {
 
     Write-Host "Packaging native Wii U title..."
 
-    $Process = Start-Process `
-        -FilePath $JavaPath `
-        -ArgumentList $Arguments `
-        -WorkingDirectory $Packer `
-        -RedirectStandardOutput "$Logs\stdout.log" `
-        -RedirectStandardError "$Logs\stderr.log" `
-        -NoNewWindow -Wait -PassThru
+    # NUSPacker creates and removes a fixed tmp folder in its working directory.
+    $Lock = [IO.File]::Open((Join-Path $Packer 'nord-packer.lock'),
+        [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $Process = Start-Process `
+            -FilePath $JavaPath `
+            -ArgumentList $Arguments `
+            -WorkingDirectory $Packer `
+            -RedirectStandardOutput "$Logs\stdout.log" `
+            -RedirectStandardError "$Logs\stderr.log" `
+            -NoNewWindow -Wait -PassThru
+    }
+    finally {
+        $Lock.Dispose()
+    }
 
     if ($Process.ExitCode -ne 0) {
         throw "Packaging failed. Private diagnostic logs: $Logs"
