@@ -1,7 +1,8 @@
 @echo off
-title Nord Wii U Builder - Native PS1
+setlocal DisableDelayedExpansion
+title Nord Wii U Builder - Native Titles
 if "%~1"=="" (
-    echo Drag a PlayStation game file or folder onto this application.
+    echo Drag a PlayStation game file or folder, or a Nintendo 3DS game file, here.
     pause
     exit /b 1
 )

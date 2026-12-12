@@ -11,3 +11,6 @@ jobs:
       - name: Build a two-game collection with fixture media
         shell: powershell
         run: .\tests\Test-NativeCollection.ps1
+      - name: Exercise 3DS WUP packaging with a fixture builder
+        shell: powershell
+        run: .\tests\Test-3DS.ps1
