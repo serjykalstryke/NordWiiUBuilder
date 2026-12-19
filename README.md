@@ -1,3 +1,19 @@
+## Install Nintendo 3DS games on Wii U
+
+Nord Wii U Builder calls the official 3Dii U recompiler to create a full WUP for each game. The recompiler supplies the Wii U title ID, game artwork, and per-game build settings.
+
+1. Run `.\Install-3DiiU.ps1` in Windows PowerShell. It uses the 2.1.0 ZIP in Downloads if present, or downloads it from the official release. Setup verifies the ZIP and extracts it into the sibling `Tools` folder. Use `-ZipPath` for a ZIP stored elsewhere.
+2. Open the printed `3Dii U Builder.exe` path. In its setup wizard choose the `otp.bin` from your Wii U backup and your 3DS system files. For an encrypted game, choose the folder containing your 3DS `boot9.bin` and, if the game uses seed encryption, `seeddb.bin`.
+3. Drag a base `.3ds`, `.cci`, `.cia`, `.cxi`, or `.app` file onto `Build-Native.cmd`. For several games in one install folder, run the command below. The script reads the file locations saved by the setup wizard. You can override them with `-OtpPath`, `-KeysDirectory` and `-SystemDirectory` or select an existing installation with `-BuilderPath`.
+4. Copy the contents of the printed `install` folder to `sd:/install/`. Boot Aroma and select the packages in WUP Installer GX2 to install them to USB or internal storage. Keep the `manifests` folder on the PC for future 3Dii U updates.
+
+```powershell
+.\Build-3DS.ps1 -InputPath 'C:\Games\First.3ds', 'C:\Games\Second.cia'
+```
+
+Each run gets a new folder under `..\NativeTitles\3DS`. Select a different parent with `-OutputRoot`. The full install folder becomes available after all games finish and their ticket and title metadata match their base manifests.
+
+[3Dii U release and credits](https://github.com/J-Glitch2502/3dii-u/releases/tag/v2.1.0) | [Builder guide and compatibility](https://github.com/J-Glitch2502/3dii-u/blob/v2.1.0/builder/README.md)
 
 ## Automatic artwork
 

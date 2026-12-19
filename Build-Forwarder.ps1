@@ -7,6 +7,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($Native -and !$Collection -and !$CollectionStage -and
+    [IO.Path]::GetExtension($InputPath) -in @('.3ds', '.cci', '.cia', '.cxi', '.app') -and
+    (Test-Path -LiteralPath $InputPath -PathType Leaf)) {
+    & "$PSScriptRoot\Build-3DS.ps1" -InputPath $InputPath
+    return
+}
+
 $Repo = Join-Path $PSScriptRoot '..\WiiUStation'
 $OutputRoot = Join-Path $PSScriptRoot '..\Forwarders'
 

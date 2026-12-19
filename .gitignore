@@ -29,3 +29,10 @@ NativeTitles/
 NativeTitleBuilds/
 NativePSXTemplate*/
 Tools/
+
+# Nintendo 3DS dumps and system archives
+*.3ds
+*.cci
+*.cia
+*.cxi
+*.romfs
